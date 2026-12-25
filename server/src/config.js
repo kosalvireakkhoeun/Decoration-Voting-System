@@ -1,8 +1,11 @@
 import dotenv from 'dotenv';
+import { X509Certificate } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-if (process.env.NODE_ENV !== 'production') dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
+dotenv.config({
+  path: ['../../.env', '../.env'].map(path => fileURLToPath(new URL(path, import.meta.url)))
+});
 
 const httpUrl = z.url({ protocol: /^https?$/ });
 const schema = z.object({
@@ -36,6 +39,15 @@ export function loadDatabaseConfig(input = process.env) {
   const ca = input.DATABASE_CA_CERT?.replace(/\\n/g, '\n').trim();
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (!ca && (input.NODE_ENV === 'production' || !local)) throw new Error('DATABASE_CA_CERT is required for remote PostgreSQL');
+  if (ca) {
+    const certs = ca.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
+    try {
+      if (!certs.length || ca.replace(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g, '').trim()) throw new Error();
+      for (const cert of certs) new X509Certificate(cert);
+    } catch {
+      throw new Error('DATABASE_CA_CERT must contain the complete PostgreSQL CA PEM. Quote multiline values in .env.');
+    }
+  }
   return { connectionString: url.toString(), ssl: ca ? { ca, rejectUnauthorized: true } : false };
 }
 

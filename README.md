@@ -4,20 +4,22 @@ The Vue SPA runs on **Vercel**. It talks directly to one long-running **Render**
 
 ## Local development
 
-Use **Node.js 22.19+** (`nvm use`), npm, and Docker Compose, or use a separate Aiven development database.
+Use **Node.js 22.19+** (`nvm use`) and npm. Use Docker Compose for a local database, or skip Docker and supply your own PostgreSQL connection.
 
 ```sh
 npm ci
-cp server/.env.example server/.env
+cp server/.env.example .env # Skip this if you already have a .env to use.
 cp client/.env.example client/.env
 docker compose up -d --wait postgres
-# Set a real development admin password, JWT secret, and development R2 credentials in server/.env.
+# Set a real development admin password, JWT secret, and development R2 credentials in .env.
 npm run dev
 ```
 
 Open `/vote`, `/admin`, or `/projector` at `http://localhost:5173`. The browser calls `http://localhost:3000` directly, with no Vite proxy. For testing on a phone over Wi-Fi, replace `localhost` with the computer's LAN address in `VITE_API_BASE_URL`, `CORS_ORIGIN`, and `PUBLIC_BASE_URL`, and allow both ports through the local firewall. Database and R2 credentials never go into `client/.env`.
 
-`npm run migrate` applies PostgreSQL migrations and inserts missing default teams/settings without replacing event data. Development can use cleartext PostgreSQL on loopback only. For remote development PostgreSQL, use TLS and supply its CA.
+To use your own database, put `DATABASE_URL` in the repository-root `.env` and set `DATABASE_CA_CERT` to the CA PEM for remote PostgreSQL. In `.env`, wrap the entire multiline PEM in quotes, including the `BEGIN CERTIFICATE` and `END CERTIFICATE` lines, or use a single line with literal `\n` escapes. The backend and migration command use the same settings: exported environment variables take precedence over the root `.env`, with `server/.env` still supported for variables not set elsewhere. Neither file should be committed. Development can use cleartext PostgreSQL on loopback only.
+
+`npm run dev` and `npm start` apply PostgreSQL migrations to the configured database before starting the API. `npm run migrate` runs just the migrations and inserts missing default teams/settings without replacing existing event data. Once the API is running, `/api/health` runs a read-only PostgreSQL query to confirm connectivity.
 
 ## Deploy
 
