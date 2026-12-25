@@ -56,7 +56,7 @@ export default {
       <section v-if="settings" class="panel control-card">
         <p class="eyebrow">EVENT SETTINGS</p><h2>Voting controls</h2>
         <div class="control-status"><span class="status-tag" :class="{ active: settings.votingOpen }">{{ settings.votingOpen ? 'Voting open' : settings.state === 'not-started' ? 'Not started' : 'Voting closed' }}</span>
-          <UButton :color="settings.votingEnabled ? 'error' : 'primary'" :loading="saving" @click="save({ votingOpen: !settings.votingEnabled })">{{ settings.votingEnabled ? 'Lock voting' : 'Open voting' }}</UButton>
+          <UButton :color="settings.votingEnabled ? 'error' : 'primary'" class="text-white" :loading="saving" @click="save({ votingOpen: !settings.votingEnabled })">{{ settings.votingEnabled ? 'Lock voting' : 'Open voting' }}</UButton>
         </div>
         <CountdownTimer v-if="settings.deadline" :deadline="settings.deadline" :server-time="settings.serverTime" :active="settings.votingOpen" @expired="settings = { ...settings, votingOpen: false, state: 'closed' }" />
         <p v-if="settings.votingEnabled && !settings.votingOpen" class="muted">Voting ended automatically. A future deadline will reopen it unless you lock voting first.</p>
@@ -70,7 +70,7 @@ export default {
         <p class="eyebrow">INVITE ATTENDEES</p><h2>Share voting</h2>
         <img class="qr-code" :src="share.qrDataUrl" alt="QR code for the voting page" width="144" height="144">
         <div class="inline-form"><input ref="shareLink" :value="share.publicUrl" aria-label="Public voting link" readonly><UButton variant="outline" @click="copy">Copy</UButton></div>
-        <div class="share-actions"><UButton :href="share.qrDataUrl" download="decoration-voting-qr.png" variant="outline">Download PNG</UButton><UButton to="/projector" target="_blank" rel="noopener">Open projector ↗</UButton></div>
+        <div class="share-actions"><UButton :href="share.qrDataUrl" download="decoration-voting-qr.png" variant="outline">Download PNG</UButton><UButton to="/projector" target="_blank" rel="noopener" class="text-white">Open projector ↗</UButton></div>
       </section>
       <section v-if="stats" class="panel control-card stats-card">
         <p class="eyebrow">{{ connection === 'live' ? 'LIVE STANDINGS' : 'STANDINGS · ' + (connection === 'polling' ? 'POLLING' : 'RECONNECTING') }}</p><h2>{{ stats.totalSubmissions }} {{ stats.totalSubmissions === 1 ? 'ballot' : 'ballots' }} submitted</h2>

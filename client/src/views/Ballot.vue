@@ -55,7 +55,7 @@ export default {
 <template>
   <div class="ballot-page">
     <header class="event-header"><div class="content-width event-header-inner">
-      <div class="event-brand"><span aria-hidden="true" class="brand-mark">✦</span><div><p class="eyebrow">DECEMBER 25 · DAY 1</p><strong>{{ event?.title || 'Decoration Voting' }}</strong></div></div>
+      <div class="event-brand"><img class="event-logo" src="../favicons/favicon.png"/> <div><p class="eyebrow">DECEMBER 25 · DAY 1</p><strong>{{ event?.title || 'Decoration Voting' }}</strong></div></div>
       <div v-if="event" class="event-time"><span class="status-tag" :class="{ active: open }">{{ open ? 'Voting open' : event.state === 'not-started' ? 'Not started' : 'Voting closed' }}</span><CountdownTimer :deadline="event.deadline" :server-time="event.serverTime" :active="open" @expired="expire" /></div>
     </div></header>
     <main class="content-width ballot-content">
