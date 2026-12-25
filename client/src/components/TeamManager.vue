@@ -49,8 +49,8 @@ export default {
       <UButton type="submit" variant="outline" :disabled="!name || name === team.name">Rename</UButton>
     </form>
     <label class="drop-zone" :class="{ 'is-dragging': uploadHover }" @dragover.prevent="uploadHover = true" @dragleave="uploadHover = false" @drop.prevent="dropFiles">
-      <input class="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" :aria-label="`Upload photos for ${team.name}`" @change="pick">
-      <span>＋ Choose photos or drop them here</span><small>JPG, PNG, WebP · 10 MB each · 8 at a time</small>
+      <input class="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" :aria-label="`Upload photos for ${team.name}`" @change="pick">
+      <span>＋ Choose photos or drop them here</span><small>JPG, PNG, WebP, HEIC, HEIF · 10 MB each · 8 at a time</small>
     </label>
     <p v-if="!team.photos.length" class="muted">No photos yet.</p>
     <div v-else class="admin-photos">

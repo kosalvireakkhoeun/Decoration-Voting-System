@@ -80,9 +80,9 @@ export default {
       <div v-else-if="!event" class="panel state-card" role="alert"><p>{{ error }}</p><UButton @click="connect">Retry</UButton></div>
       <template v-else>
         <section class="ballot-hero">
-          <span class="hero-sparkle" aria-hidden="true">✦</span><p class="eyebrow">THE DECORATION SHOWCASE</p>
+          <p class="eyebrow">THE DECORATION SHOWCASE</p>
           <h1>Rate the decorations</h1>
-          <p>Give any team 1–5 stars. Skip the teams you don’t want to rate, then submit your ballot once.</p>
+          <p>Browse the galleries, then give any team 1–5 stars. You don’t have to rate every team.</p>
         </section>
         <div v-if="!open" class="notice" role="status"><strong>{{ event.state === 'not-started' ? 'Voting hasn’t started yet.' : 'Voting is closed.' }}</strong> You can still browse the decorations.</div>
         <section class="team-section" aria-label="Team entries">
