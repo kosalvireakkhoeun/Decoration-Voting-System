@@ -78,11 +78,11 @@ export default {
     </main>
     <div v-if="open && !submitted" class="submit-bar"><div class="content-width submit-inner">
       <div><p v-if="submitError" class="error" role="alert">{{ submitError }}</p><strong>{{ ratings.length }} of {{ event.teams.length }} teams rated</strong><small>One ballot per device</small></div>
-      <UButton size="lg" :disabled="!ratings.length || sending" @click="$refs.confirmDialog.showModal()">{{ submitError ? 'Retry vote' : 'Submit vote' }}</UButton>
+      <UButton size="lg" :disabled="!ratings.length || sending" @click="$refs.confirmDialog.showModal()" class="text-white">{{ submitError ? 'Retry vote' : 'Submit vote' }}</UButton>
     </div></div>
     <dialog ref="confirmDialog" class="modal-card" aria-labelledby="confirm-title">
       <h2 id="confirm-title">Submit your vote?</h2><p>You rated {{ ratings.length }} {{ ratings.length === 1 ? 'team' : 'teams' }}. You can’t change your ballot after submitting.</p>
-      <div class="dialog-actions"><UButton variant="outline" :disabled="sending" @click="$refs.confirmDialog.close()">Keep editing</UButton><UButton :loading="sending" :disabled="!open" @click="submit">Confirm vote</UButton></div>
+      <div class="dialog-actions"><UButton variant="outline" :disabled="sending" @click="$refs.confirmDialog.close()">Keep editing</UButton><UButton :loading="sending" class="text-white" :disabled="!open" @click="submit">Confirm vote</UButton></div>
     </dialog>
     <dialog ref="photoDialog" class="photo-dialog" aria-label="Decoration photo" @close="zoom = null" @keydown.left.prevent="zoom && moveZoom(-1)" @keydown.right.prevent="zoom && moveZoom(1)">
       <template v-if="zoom"><header><strong>{{ zoom.name }}</strong><button aria-label="Close photo" @click="$refs.photoDialog.close()">×</button></header><img :src="zoom.photos[zoom.active]" :alt="`${zoom.name} decorations, photo ${zoom.active + 1}`"><div v-if="zoom.photos.length > 1" class="carousel-controls"><button aria-label="Previous photo" @click="moveZoom(-1)">‹</button><span>{{ zoom.active + 1 }} / {{ zoom.photos.length }}</span><button aria-label="Next photo" @click="moveZoom(1)">›</button></div></template>
