@@ -5,6 +5,7 @@ import CountdownTimer from './CountdownTimer.vue';
 import AdminActions from './AdminActions.vue';
 
 const localDate = deadline => deadline ? new Date(Date.parse(deadline) + 7 * 3600_000).toISOString().slice(0, 16) : '';
+const previewVoteUrl = import.meta.env.VITE_PREVIEW_VOTE_URL?.trim();
 const resetAction = {
   path: '/votes', label: 'Remove all votes', title: 'Remove all votes?',
   description: 'This permanently deletes every ballot and resets all team scores. Devices can vote again while voting is open.'
@@ -13,6 +14,9 @@ export default {
   components: { CountdownTimer, AdminActions },
   emits: ['auth-required'],
   data: () => ({ settings: null, title: '', deadline: '', share: null, stats: null, error: '', success: '', loading: false, saving: false, stop: null, connection: 'connecting', resetAction }),
+  computed: {
+    copyVoteUrl() { return previewVoteUrl || this.share?.publicUrl || ''; }
+  },
   mounted() {
     this.load();
     this.stop = subscribe({
@@ -50,7 +54,7 @@ export default {
     },
     async copy() {
       this.success = ''; this.error = '';
-      try { await navigator.clipboard.writeText(this.share.publicUrl); this.success = 'Voting link copied.'; }
+      try { await navigator.clipboard.writeText(this.copyVoteUrl); this.success = 'Voting link copied.'; }
       catch { this.$refs.shareLink.select(); this.error = 'Copy the selected link manually.'; }
     }
   }
@@ -79,7 +83,7 @@ export default {
       <section v-if="share" class="panel control-card">
         <p class="eyebrow">INVITE ATTENDEES</p><h2>Share voting</h2>
         <img class="qr-code" :src="share.qrDataUrl" alt="QR code for the voting page" width="144" height="144">
-        <div class="inline-form"><input ref="shareLink" :value="share.publicUrl" aria-label="Public voting link" readonly><UButton variant="outline" @click="copy">Copy</UButton></div>
+        <div class="inline-form"><input ref="shareLink" :value="copyVoteUrl" aria-label="Voting link to copy" readonly><UButton variant="outline" @click="copy">Copy</UButton></div>
         <div class="share-actions"><UButton :href="share.qrDataUrl" download="decoration-voting-qr.png" variant="outline">Download PNG</UButton><UButton to="/projector" target="_blank" rel="noopener" class="text-white">Open projector ↗</UButton></div>
       </section>
       <section v-if="stats" class="panel control-card stats-card">
