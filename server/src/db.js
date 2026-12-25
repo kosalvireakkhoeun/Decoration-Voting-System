@@ -1,27 +1,26 @@
 import knex from 'knex';
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import pg from 'pg';
 import { fileURLToPath } from 'node:url';
-import { root } from './config.js';
 
-export function openDb(url) {
-  if (!url.startsWith('sqlite:')) return knex({ client: 'pg', connection: url });
-  const path = url.slice('sqlite:'.length);
-  const filename = path === ':memory:' ? path : resolve(root, path);
-  if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true });
-  return knex({
-    client: 'better-sqlite3', connection: { filename }, useNullAsDefault: true,
-    pool: { min: 1, max: 1, afterCreate(connection, done) {
-      try {
-        connection.pragma('foreign_keys = ON');
-        connection.pragma('busy_timeout = 5000');
-        if (filename !== ':memory:') connection.pragma('journal_mode = WAL');
-        done(null, connection);
-      } catch (error) { done(error, connection); }
-    } }
+export function openDb(config) {
+  const pool = new pg.Pool({
+    ...config, max: 5, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000,
+    statement_timeout: 25_000, keepAlive: true
   });
+  // Idle clients can emit errors during an outage. The pool discards them and reconnects on demand.
+  pool.on('error', error => console.error('PostgreSQL idle connection lost:', error.code ?? error.message));
+  const db = knex({ client: 'pg', connectionPool: pool, acquireConnectionTimeout: 11_000 });
+  return { db, pool, async close() { await db.destroy(); await pool.end(); } };
 }
 
-export const migrate = db => db.migrate.latest({
-  directory: fileURLToPath(new URL('../migrations/', import.meta.url)), loadExtensions: ['.js']
-});
+export async function migrate(db) {
+  const result = await db.migrate.latest({ directory: fileURLToPath(new URL('../migrations/', import.meta.url)), loadExtensions: ['.js'] });
+  await db.transaction(async tx => {
+    await tx('teams').insert(Array.from({ length: 7 }, (_, i) => ({ number: i + 1, name: `Group ${i + 1}` }))).onConflict('number').ignore();
+    await tx('settings').insert({ id: 1, title: 'Decoration Voting' }).onConflict('id').ignore();
+  });
+  return result;
+}
+
+const connectionFailure = /^(08|53)|^(?:57P0[1235]|ECONN\w+|EHOST\w+|ENET\w+|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|ERR_TLS_\w+|CERT_\w+|UNABLE_TO_\w+|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT)$/;
+export const dbUnavailable = error => connectionFailure.test(error.code ?? '') || error.name === 'KnexTimeoutError' || /connection (?:terminated|timeout)|timeout exceeded when trying to connect/i.test(error.message ?? '');

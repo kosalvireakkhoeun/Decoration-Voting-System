@@ -1,82 +1,70 @@
 # Decoration Voting · December 25, Day 1
 
-A mobile ballot for seven decoration teams, an admin dashboard, and a live read-only projector view. The Vue SPA runs on Vite in development; Express can serve the compiled SPA and API on one origin in production.
+The Vue SPA runs on **Vercel**. It talks directly to one long-running **Render** Express instance for REST and Server-Sent Events (SSE). **Aiven PostgreSQL** stores teams, photo keys and ballots. Browsers load public images directly from **Cloudflare R2**. Render holds the write credentials; they are never part of the frontend build.
 
-## Local setup
+## Local development
 
-Use **Node.js 22.19+** and npm.
+Use **Node.js 22.19+** (`nvm use`), npm, and Docker Compose, or use a separate Aiven development database.
 
 ```sh
 npm ci
-cp .env.example .env
-# Set ADMIN_PASSWORD and a unique JWT_SECRET in .env.
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+docker compose up -d --wait postgres
+# Set a real development admin password, JWT secret, and development R2 credentials in server/.env.
 npm run dev
 ```
 
-| Page | Development URL |
-| --- | --- |
-| Public ballot | `http://localhost:5173/` |
-| Admin | `http://localhost:5173/admin` |
-| Projector | `http://localhost:5173/projector` |
+Open `/vote`, `/admin`, or `/projector` at `http://localhost:5173`. The browser calls `http://localhost:3000` directly, with no Vite proxy. For testing on a phone over Wi-Fi, replace `localhost` with the computer's LAN address in `VITE_API_BASE_URL`, `CORS_ORIGIN`, and `PUBLIC_BASE_URL`, and allow both ports through the local firewall. Database and R2 credentials never go into `client/.env`.
 
-Startup applies Knex migrations and seeds Groups 1–7 and a closed default event once. `npm run db:migrate` runs the same migrations without starting the app. SQLite data defaults to `data/voting.sqlite`; generated WebP photos and thumbnails default to `uploads/`. Both are ignored by Git.
+`npm run migrate` applies PostgreSQL migrations and inserts missing default teams/settings without replacing event data. Development can use cleartext PostgreSQL on loopback only. For remote development PostgreSQL, use TLS and supply its CA.
 
-## Configuration
+## Deploy
 
-Set variables in the root `.env` or inject them into the process environment.
+### 1. Aiven PostgreSQL
 
-| Variable | What to set |
-| --- | --- |
-| `NODE_ENV` | `development` locally; `production` on the venue host |
-| `PORT` | Express HTTP port, default `3000` |
-| `PUBLIC_BASE_URL` | Browser-facing origin, also used for the QR and CORS. Use a reachable LAN url for local phone tests, never `localhost`. Production requires `https://`. |
-| `DATABASE_URL` | `sqlite:./data/voting.sqlite` locally; a `postgresql://…` connection string in production |
-| `UPLOAD_DIR` | Persistent writable directory for photos; default `./uploads` |
-| `JWT_SECRET` | Unique production secret, e.g. output of `openssl rand -hex 32` |
-| `ADMIN_USERNAME` | Single admin username; default `admin` |
-| `ADMIN_PASSWORD` | Admin password, hashed with bcrypt at startup. Use 72 bytes or fewer. |
-| `ADMIN_PASSWORD_HASH` | Optional precomputed bcrypt hash instead of `ADMIN_PASSWORD`. Use only one setting. |
-| `TRUST_PROXY_HOPS` | `0` by default; use `1` only when exactly one trusted proxy is in front of the app and the backend isn't directly reachable |
-| `VOTE_RATE_LIMIT` | Requests per minute per source IP, default `3000`. Tune for the shared Wi-Fi. IP is not used for vote eligibility. |
+1. Create and start an Aiven for PostgreSQL service. Create or select the database for this event and a database user with permission to create and migrate its schema.
+2. Copy the PostgreSQL service URI. Download the service CA certificate from Aiven's connection details.
+3. Set Render's `DATABASE_URL` to the URI without `sslmode` or other TLS query options. Paste the CA PEM into `DATABASE_CA_CERT` (multiline text or literal `\n`). The API explicitly verifies the certificate and limits the shared pool to five connections. If you restrict Aiven network access, allow Render's outbound addresses for the selected region.
 
-## Event-day runbook
+### 2. Cloudflare R2
 
-1. Sign in at `/admin`. Upload JPG, PNG, or WebP photos for the seven teams (up to eight at a time; 10 MB each). Drag thumbnails or use the arrows to reorder. Check the ballot on a phone.
-2. Set the event title and a future deadline in **Asia/Phnom_Penh (UTC+7)**, then save. Click **Open voting** when attendees are ready. Deadline and lock are checked by the server for every new ballot.
-3. Copy the public link or download the QR PNG. Scan it on the venue network before posting it. Open `/projector` on the display machine and use the browser’s full-screen mode.
-4. Use **Lock voting** to close immediately. If voting closed automatically and the toggle is still enabled, setting a future deadline reopens it. If you explicitly locked it, set a future deadline and click **Open voting** again.
-5. The projector shows final results at close. Scores are sums, not averages. Ties use competition ranking (for example `1, 1, 3`), so the final view can include more than three teams. Teams without ratings remain visible with zero points during voting but are omitted from final placements.
+1. Create a dedicated event bucket. Create an R2 API token with **Object Read & Write** access scoped to that bucket. Keep the account ID, access key ID and secret access key in Render only.
+2. Enable public reads through a custom domain on the bucket, or use the bucket's `r2.dev` URL for development or a small event. `r2.dev` is rate-limited; prefer a custom domain for event traffic. Public access is only for display images; the ballot does not upload directly from the browser.
+3. Set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, and `R2_PUBLIC_BASE_URL` on Render. The last variable is the public HTTPS origin, not the S3 API endpoint.
 
-The one-ballot rule is per browser/device token, not proof of unique identity. Clearing both local storage and cookies, changing browsers, or using an incognito profile can produce a new token. A retry with the same token cannot add points. There is deliberately no destructive vote-reset control; use a separate staging database for rehearsal.
+### 3. Render API
 
-## Deploy behind HTTPS
+1. Create one Node **Web Service** from the repository root (or use `render.yaml`). Use **exactly one instance** and leave autoscaling off. No persistent disk or same-origin static hosting is needed.
+2. Set the build command to `npm ci --omit=dev -w server` and the start command to `npm run migrate && node server/index.js`. Use `/api/health` as the health-check path. Render injects `PORT`; Express binds to `0.0.0.0`.
+3. Set the variables listed in [`server/.env.example`](server/.env.example), with `NODE_ENV=production`, a real admin username/password, a long random `JWT_SECRET`, and the Aiven/R2 settings above. Set both `CORS_ORIGIN` and `PUBLIC_BASE_URL` to the exact browser-facing Vercel origin (no path). If the final Vercel URL isn't known yet, update these settings and redeploy after step 4.
+4. Check `https://<service>.onrender.com/api/health` for `{ "ok": true, "time": "…" }`. A database outage returns HTTP 503. The API closes SSE connections on shutdown and clients reconnect automatically. Free plans can sleep; consider upgrading before event day.
 
-1. Provision PostgreSQL with backups and a service account able to run the migrations. Mount a persistent `UPLOAD_DIR`; back it up alongside the database.
-2. Set production environment variables, then run `npm ci`, `npm run build`, `npm run db:migrate`, and `npm start`. Run one Express process under a service manager. Disk uploads and the SSE broadcaster are single-instance; scaling to multiple replicas requires shared storage and cross-process event delivery.
-3. Terminate TLS at a trusted proxy and serve all paths from the same HTTPS origin. Do not expose the Express port directly. If using Nginx, for example:
+### 4. Vercel SPA
 
-   ```nginx
-   location / {
-     client_max_body_size 85m;
-     proxy_pass http://127.0.0.1:3000;
-     proxy_http_version 1.1;
-     proxy_set_header Host $host;
-     proxy_set_header X-Forwarded-Proto $scheme;
-     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-     proxy_set_header Connection "";
-     proxy_buffering off;
-     proxy_read_timeout 75s;
-   }
-   ```
+1. Import the same repository as a Vercel project and select **`client`** as the root directory. Leave **Include source files outside of the Root Directory** enabled so the install can see the workspace lockfile. Use the Vite preset (`npm run build`, output `dist`).
+2. Set `VITE_API_BASE_URL=https://<service>.onrender.com` in the production environment and deploy. It is a public, build-time origin. Do not put any backend secrets in Vercel. A preview or custom domain needs an API configured to allow that exact origin.
+3. Open `/vote`, `/admin` and `/projector` directly on the Vercel URL. `client/vercel.json` only rewrites SPA routes to `index.html`; REST and SSE connect directly to Render. The QR generated by `/api/admin/share` points to the Vercel `/vote` route.
 
-   Ensure SSE is not buffered or compressed by any intermediary, and that idle timeouts exceed the heartbeat interval (15 seconds). Allow enough simultaneous connections for the audience. Confirm projector updates and reconnection on the venue network.
+### Existing photos
 
-## Checks
+Start from an empty PostgreSQL database for a new event. If upgrading an existing **PostgreSQL** deployment with photos, back up the database and images, then copy existing main and thumbnail objects to R2 before switching traffic. Migration `002_r2_photo_keys.js` preserves photo IDs and order, maps `<uuid>.webp` to `teams/<teamNumber>/<uuid>.webp` and `<uuid>-thumb.webp` to `teams/<teamNumber>/<uuid>_thumb.webp`; it cannot copy image bytes. For an old local-only event, import historical data separately if needed, or re-upload its photos through the dashboard.
+
+## Event-day checklist
+
+1. Power on Aiven if it's paused. Wake Render by opening `/api/health`, or upgrade it in advance. Confirm the health check and projector stream before attendees arrive.
+2. At `/admin`, upload JPG, PNG or WebP photos (up to eight per batch, 10 MB each), reorder them, and verify the thumbnails and full-size images display.
+3. Set the event title and a future deadline in **Asia/Phnom_Penh (UTC+7)**. Save, then select **Open voting**. If the deadline passed while voting was enabled, extending it reopens voting; if manually locked, select **Open voting** again.
+4. Open `/projector` in full-screen mode. On a phone with Wi-Fi disabled, scan the QR, submit a partial ballot, and confirm scores update. Use rehearsal services for this or count the rehearsal ballot in the live totals; there is no reset control.
+5. Print or display the QR and the Vercel URL. At the end, let the countdown expire or select **Lock voting**. Ties share a rank (e.g. `1, 1, 3`), so final results may show more than three teams.
+
+One vote is enforced per browser token, not per person. Clearing both local storage and cookies, using a different browser, or opening an incognito profile can result in a new token. Retrying with the same token cannot add points.
+
+## Verification
 
 ```sh
-npm test       # Node unit and SQLite HTTP integration tests
-npm run build  # production SPA bundle
-npm audit      # dependency advisory review
+npm test -w server -- --test-name-pattern='competition ranks|one team is enough|exact deadline'
+VITE_API_BASE_URL=https://your-service.onrender.com npm run build
 ```
 
-Public endpoints are rooted at `/api/public`, authenticated endpoints at `/api/admin`. `GET /api/public/stats` serves the same total-submissions and leaderboard snapshot used by the SSE `leaderboard` event, for 5-second fallback polling. The `settings` event carries the public event snapshot so connected ballots also pick up photo and team-name changes.
+The original HTTP integration test still targets the former database; the command above runs the unaffected unit tests. Run a deployed smoke check with a phone ballot over cellular, a public R2 image load, and a Render restart with an open projector tab.

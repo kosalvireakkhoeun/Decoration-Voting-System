@@ -7,6 +7,7 @@ import { useAuth } from './auth.js';
 
 const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/', component: Ballot },
+  { path: '/vote', component: Ballot },
   { path: '/projector', component: Projector },
   { path: '/admin/login', component: AdminLogin },
   { path: '/admin', component: AdminDashboard, meta: { admin: true } },

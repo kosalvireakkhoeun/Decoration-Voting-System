@@ -13,7 +13,7 @@ export function limit({ max, windowMs, message }) {
 
 export async function adminRouter(config) {
   const router = express.Router();
-  const passwordHash = config.passwordHash ?? await bcrypt.hash(config.password, 12);
+  const passwordHash = await bcrypt.hash(config.password, 12);
   router.post('/login', limit({ max: 20, windowMs: 15 * 60_000, message: 'Too many login attempts. Try again later.' }), async (req, res) => {
     const credentials = login.parse(req.body);
     const valid = await bcrypt.compare(credentials.password, passwordHash);

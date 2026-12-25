@@ -4,7 +4,7 @@ import { subscribe } from '../live.js';
 
 export default {
   components: { CountdownTimer },
-  data: () => ({ event: null, stats: null, connection: 'connecting', error: '', stop: null }),
+  data: () => ({ event: null, stats: null, connection: 'connecting', waking: false, error: '', stop: null }),
   computed: {
     final() { return this.event?.state === 'closed'; },
     rows() { return !this.stats ? [] : this.final ? this.stats.leaderboard.filter(r => r.rank <= 3 && r.ratingCount > 0) : this.stats.leaderboard; },
@@ -17,7 +17,7 @@ export default {
   methods: {
     connect() {
       this.stop?.(); this.error = '';
-      this.stop = subscribe({ settings: event => { this.event = event; this.error = ''; }, leaderboard: stats => { this.stats = stats; }, status: s => { this.connection = s; }, error: e => { this.error = e.message; } });
+      this.stop = subscribe({ settings: event => { this.event = event; this.error = ''; }, leaderboard: stats => { this.stats = stats; }, status: s => { this.connection = s; }, error: e => { this.error = e.message; }, waking: value => { this.waking = value; } });
     },
     expire() { this.event = { ...this.event, votingOpen: false, state: 'closed' }; },
     percent(score) { return this.top ? `${score / this.top * 100}%` : '0%'; }
@@ -32,7 +32,7 @@ export default {
       <div class="projector-meter"><span class="eyebrow">{{ final ? 'VOTING CLOSED' : event?.state === 'not-started' ? 'NOT STARTED' : 'TIME REMAINING' }}</span><CountdownTimer :deadline="event?.deadline" :server-time="event?.serverTime" :active="event?.votingOpen" @expired="expire" /></div>
     </header>
     <div class="projector-labels"><span>RANK</span><span>TEAM</span><span>SCORE</span></div>
-    <p v-if="!stats" class="projector-message" role="status">{{ error || 'Loading standings…' }}</p>
+    <p v-if="!stats" class="projector-message" role="status">{{ error || (waking ? 'Waking up the server, please wait…' : 'Loading standings…') }} <button v-if="error" class="underline" @click="connect">Retry</button></p>
     <p v-else-if="!rows.length" class="projector-message">No votes were submitted.</p>
     <TransitionGroup name="rank" tag="ol" class="projector-list" aria-label="Team standings">
       <li v-for="row in rows" :key="row.teamId" class="rank-row" :class="row.ratingCount ? `place-${row.rank}` : ''" :style="{ '--score-width': percent(row.totalScore) }">

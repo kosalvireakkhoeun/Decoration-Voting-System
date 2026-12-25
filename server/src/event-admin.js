@@ -30,7 +30,7 @@ export function addEventAdminRoutes(router, db, config, changed) {
     res.json(await view(db));
   });
   router.get('/share', async (_req, res) => {
-    const publicUrl = `${config.publicBaseUrl}/`;
+    const publicUrl = `${config.publicBaseUrl}/vote`;
     res.json({ publicUrl, qrDataUrl: await QRCode.toDataURL(publicUrl, { width: 384, margin: 3, errorCorrectionLevel: 'M' }) });
   });
   router.get('/stats', async (_req, res) => res.json(await statsView(db)));

@@ -20,8 +20,8 @@ export function settingsSnapshot(row) {
   const votingOpen = effectiveOpen(row, now);
   return { title: row.title, votingOpen, deadline, serverTime: new Date(now).toISOString(), state: votingOpen ? 'open' : deadline ? 'closed' : 'not-started' };
 }
-export async function eventView(db) {
-  const teams = await teamList(db);
+export async function eventView(db, storage) {
+  const teams = await teamList(db, storage);
   const row = await readSettings(db);
   return { ...settingsSnapshot(row), votingEnabled: Boolean(row.voting_open), teams: teams.map(team => ({ ...team, photos: team.photos.map(p => p.url), thumbnails: team.photos.map(p => p.thumbnailUrl) })) };
 }
@@ -41,28 +41,25 @@ export async function standings(db) {
 }
 export async function statsView(db) {
   // A read-committed transaction would allow a commit between the two reads.
-  const options = db.client.config.client === 'pg' ? { isolationLevel: 'repeatable read', readOnly: true } : undefined;
   return db.transaction(async tx => ({
     totalSubmissions: Number((await tx('votes').count({ count: 'id' }).first()).count),
     leaderboard: await standings(tx)
-  }), options);
+  }), { isolationLevel: 'repeatable read', readOnly: true });
 }
 
-export function publicRouter(db, config, changed = () => {}) {
+export function publicRouter(db, storage, changed = () => {}) {
   const router = express.Router();
-  router.get('/event', async (_req, res) => res.json(await eventView(db)));
-  router.get('/stats', async (_req, res) => res.json(await statsView(db)));
+  router.get('/event', async (_req, res) => res.json(await eventView(db, storage)));
   router.get('/leaderboard', async (_req, res) => {
     const stats = await statsView(db);
     res.set('X-Total-Submissions', String(stats.totalSubmissions));
     res.json(stats.leaderboard);
   });
-  router.post('/votes', limit({ max: config.voteRateLimit, windowMs: 60_000, message: 'Voting is busy. Try again in a minute.' }), async (req, res) => {
+  router.post('/votes', limit({ max: 3000, windowMs: 60_000, message: 'Voting is busy. Try again in a minute.' }), async (req, res) => {
     const { deviceToken, ratings } = voteSchema.parse(req.body);
     const duplicate = () => new HttpError(409, 'A vote from this device has already been recorded. Thank you!', 'ALREADY_VOTED');
     await db.transaction(async tx => {
       // PostgreSQL serializes vote acceptance with lock/deadline changes on this row.
-      // SQLite serializes transactions through its single-connection pool.
       const settings = await readSettings(tx, true);
       if (await tx('votes').where({ device_token: deviceToken }).first('id')) throw duplicate();
       const teams = await tx('teams').whereIn('id', ratings.map(rating => rating.teamId)).select('id');

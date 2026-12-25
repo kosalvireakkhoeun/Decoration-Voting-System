@@ -7,17 +7,21 @@ import { subscribe } from '../live.js';
 
 export default {
   components: { TeamBallot, CountdownTimer },
-  data: () => ({ event: null, loading: true, error: '', submitError: '', selections: {}, token: '', submitted: false, duplicate: false, sending: false, zoom: null, stop: null }),
+  data: () => ({ event: null, loading: true, waking: false, error: '', submitError: '', selections: {}, token: '', submitted: false, duplicate: false, sending: false, zoom: null, stop: null }),
   computed: {
     open() { return Boolean(this.event?.votingOpen); },
     ratings() { return Object.entries(this.selections).filter(([, rating]) => rating).map(([teamId, rating]) => ({ teamId: Number(teamId), rating })); }
   },
   mounted() {
     this.token = deviceToken(); this.submitted = alreadyVoted(this.token);
-    this.stop = subscribe({ settings: this.applyEvent, error: error => { this.error = error.message; this.loading = false; } });
+    this.connect();
   },
   beforeUnmount() { this.stop?.(); },
   methods: {
+    connect() {
+      this.stop?.(); this.loading = true; this.error = ''; this.waking = false;
+      this.stop = subscribe({ settings: this.applyEvent, waking: value => { this.waking = value; }, error: error => { this.error = error.message; this.loading = false; } });
+    },
     async load() {
       this.loading = true; this.error = '';
       try { this.applyEvent(await api('/public/event')); }
@@ -56,8 +60,8 @@ export default {
     </div></header>
     <main class="content-width ballot-content">
       <section v-if="submitted" class="panel state-card"><span class="success-mark" aria-hidden="true">✓</span><h1>{{ duplicate ? 'Already voted' : 'Thank you for voting!' }}</h1><p>Your vote has been recorded. No further action is needed.</p></section>
-      <p v-else-if="loading && !event" class="panel state-card" role="status">Loading the event…</p>
-      <div v-else-if="!event" class="panel state-card" role="alert"><p>{{ error }}</p><UButton @click="load">Retry</UButton></div>
+      <p v-else-if="loading && !event" class="panel state-card" role="status">{{ waking ? 'Waking up the server, please wait…' : 'Loading the event…' }}</p>
+      <div v-else-if="!event" class="panel state-card" role="alert"><p>{{ error }}</p><UButton @click="connect">Retry</UButton></div>
       <template v-else>
         <section class="ballot-hero">
           <span class="hero-sparkle" aria-hidden="true">✦</span><p class="eyebrow">THE DECORATION SHOWCASE</p>
