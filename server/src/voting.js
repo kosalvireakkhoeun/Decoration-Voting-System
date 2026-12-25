@@ -4,8 +4,9 @@ import { limit } from './auth.js';
 import { HttpError } from './http.js';
 import { teamList } from './photos.js';
 
+const deviceTokenSchema = z.uuid().transform(value => value.toLowerCase());
 export const voteSchema = z.object({
-  deviceToken: z.uuid().transform(value => value.toLowerCase()),
+  deviceToken: deviceTokenSchema,
   ratings: z.array(z.object({ teamId: z.number().int().positive().max(2147483647), rating: z.number().int().min(1).max(5) })).min(1).max(7)
     .refine(items => new Set(items.map(i => i.teamId)).size === items.length, 'Rate each team at most once.')
 });
@@ -54,6 +55,11 @@ export function publicRouter(db, storage, changed = () => {}) {
     const stats = await statsView(db);
     res.set('X-Total-Submissions', String(stats.totalSubmissions));
     res.json(stats.leaderboard);
+  });
+  router.post('/votes/status', async (req, res) => {
+    const { deviceToken } = z.object({ deviceToken: deviceTokenSchema }).parse(req.body);
+    const vote = await db('votes').where({ device_token: deviceToken }).first('id');
+    res.set('Cache-Control', 'no-store').json({ submitted: Boolean(vote) });
   });
   router.post('/votes', limit({ max: 3000, windowMs: 60_000, message: 'Voting is busy. Try again in a minute.' }), async (req, res) => {
     const { deviceToken, ratings } = voteSchema.parse(req.body);

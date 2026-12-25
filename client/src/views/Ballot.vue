@@ -1,13 +1,13 @@
 <script>
 import { api } from '../api.js';
-import { alreadyVoted, deviceToken, recordVote } from '../device.js';
+import { alreadyVoted, clearVote, deviceToken, recordVote } from '../device.js';
 import TeamBallot from '../components/TeamBallot.vue';
 import CountdownTimer from '../components/CountdownTimer.vue';
 import { subscribe } from '../live.js';
 
 export default {
   components: { TeamBallot, CountdownTimer },
-  data: () => ({ event: null, loading: true, waking: false, error: '', submitError: '', selections: {}, token: '', submitted: false, duplicate: false, sending: false, zoom: null, stop: null }),
+  data: () => ({ event: null, loading: true, waking: false, error: '', submitError: '', selections: {}, token: '', submitted: false, duplicate: false, sending: false, voteStatusRequest: null, zoom: null, stop: null }),
   computed: {
     open() { return Boolean(this.event?.votingOpen); },
     ratings() { return Object.entries(this.selections).filter(([, rating]) => rating).map(([teamId, rating]) => ({ teamId: Number(teamId), rating })); }
@@ -16,7 +16,7 @@ export default {
     this.token = deviceToken(); this.submitted = alreadyVoted(this.token);
     this.connect();
   },
-  beforeUnmount() { this.stop?.(); },
+  beforeUnmount() { this.stop?.(); this.voteStatusRequest?.abort(); },
   methods: {
     connect() {
       this.stop?.(); this.loading = true; this.error = ''; this.waking = false;
@@ -32,6 +32,19 @@ export default {
       if (this.event && event.serverTime < this.event.serverTime) return;
       this.event = event; this.error = ''; this.loading = false;
       if (!event.votingOpen) this.$refs.confirmDialog?.close();
+      if (this.submitted && !this.sending) void this.checkVoteStatus();
+    },
+    async checkVoteStatus() {
+      this.voteStatusRequest?.abort();
+      const request = new AbortController();
+      this.voteStatusRequest = request;
+      try {
+        const { submitted } = await api('/public/votes/status', { method: 'POST', body: { deviceToken: this.token }, signal: request.signal });
+        if (!request.signal.aborted && !submitted) {
+          clearVote(); this.submitted = false; this.duplicate = false; this.selections = {};
+        }
+      } catch { /* Keep the local receipt until the server confirms removal. */ }
+      finally { if (this.voteStatusRequest === request) this.voteStatusRequest = null; }
     },
     select(teamId, rating) { this.selections[teamId] = rating; },
     expire() { if (this.event) this.event = { ...this.event, votingOpen: false, state: 'closed' }; this.$refs.confirmDialog?.close(); },
@@ -46,7 +59,10 @@ export default {
       } catch (error) {
         if (error.code === 'ALREADY_VOTED') { this.duplicate = true; this.submitted = true; recordVote(this.token); }
         else { this.submitError = error.message; if (error.code === 'VOTING_CLOSED') await this.load(); }
-      } finally { this.sending = false; this.$refs.confirmDialog?.close(); }
+      } finally {
+        this.sending = false; this.$refs.confirmDialog?.close();
+        if (this.submitted) void this.checkVoteStatus();
+      }
     }
   }
 };

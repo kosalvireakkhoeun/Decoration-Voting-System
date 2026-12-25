@@ -16,6 +16,14 @@ export default {
       catch (error) { this.handle(error); }
       finally { this.loading = false; }
     },
+    async removed(kind) {
+      if (kind === 'votes') await this.$refs.eventControls.refreshStats('Team votes removed.');
+      else {
+        this.error = '';
+        try { this.teams = await useAuth().request('/teams'); }
+        catch (error) { this.handle(error); }
+      }
+    },
     async change({ path, method, body }) {
       if (this.busy) return;
       this.busy = true; this.error = '';
@@ -30,14 +38,14 @@ export default {
 <template>
   <main class="admin-page content-width">
     <header class="admin-header"><div><p class="eyebrow">DECEMBER 25 · DAY 1</p><h1>Event dashboard</h1></div><UButton variant="outline" @click="logout">Sign out</UButton></header>
-    <EventControls @auth-required="logout" />
+    <EventControls ref="eventControls" @auth-required="logout" />
     <p v-if="error" class="error" role="alert">{{ error }} <button v-if="!teams.length" class="text-link" @click="load">Retry</button></p>
     <p v-if="loading" role="status">Loading teams…</p>
     <section v-else-if="teams.length" aria-label="Team photo management">
       <h2>Team photos</h2>
       <p v-if="busy" role="status">Saving changes…</p>
       <fieldset class="admin-teams" :disabled="busy">
-        <TeamManager v-for="team in teams" :key="team.id" :team="team" @change="change" />
+        <TeamManager v-for="team in teams" :key="team.id" :team="team" :busy="busy" @change="change" @removed="removed" @auth-required="logout" />
       </fieldset>
     </section>
   </main>

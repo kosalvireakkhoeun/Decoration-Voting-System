@@ -57,10 +57,20 @@ Start from an empty PostgreSQL database for a new event. If upgrading an existin
 1. Power on Aiven if it's paused. Wake Render by opening `/api/health`, or upgrade it in advance. Confirm the health check and projector stream before attendees arrive.
 2. At `/admin`, upload JPG, PNG or WebP photos (up to eight per batch, 10 MB each), reorder them, and verify the thumbnails and full-size images display.
 3. Set the event title and a future deadline in **Asia/Phnom_Penh (UTC+7)**. Save, then select **Open voting**. If the deadline passed while voting was enabled, extending it reopens voting; if manually locked, select **Open voting** again.
-4. Open `/projector` in full-screen mode. On a phone with Wi-Fi disabled, scan the QR, submit a partial ballot, and confirm scores update. Use rehearsal services for this or count the rehearsal ballot in the live totals; there is no reset control.
+4. Open `/projector` in full-screen mode. On a phone with Wi-Fi disabled, scan the QR, submit a partial ballot, and confirm scores update. Prefer rehearsal services. If you must rehearse against the live database, remove rehearsal ballots before real voting begins; the reset removes **all** ballots.
 5. Print or display the QR and the Vercel URL. At the end, let the countdown expire or select **Lock voting**. Ties share a rank (e.g. `1, 1, 3`), so final results may show more than three teams.
 
 One vote is enforced per browser token, not per person. Clearing both local storage and cookies, using a different browser, or opening an incognito profile can result in a new token. Retrying with the same token cannot add points.
+
+### Admin removal API
+
+The dashboard asks for confirmation before any of the menu actions below. The endpoints require an admin bearer token and return `204 No Content` on success. The vote actions do not change the deadline or open/closed setting.
+
+| Method and path | Effect |
+| --- | --- |
+| `DELETE /api/admin/votes` | Removes every ballot and rating. All devices can vote again while voting is open. |
+| `DELETE /api/admin/teams/:id/votes` | Removes only this team's ratings. Ballots with ratings for other teams remain; devices whose ballots became empty can vote again. |
+| `DELETE /api/admin/teams/:id/photos` | Removes all photos from this team and attempts to delete their originals and thumbnails from R2. Votes are unaffected. |
 
 ## Verification
 

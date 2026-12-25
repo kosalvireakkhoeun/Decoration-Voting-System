@@ -1,8 +1,20 @@
 <script>
+import AdminActions from './AdminActions.vue';
+
 export default {
-  props: { team: { type: Object, required: true } },
-  emits: ['change'],
+  components: { AdminActions },
+  props: { team: { type: Object, required: true }, busy: Boolean },
+  emits: ['change', 'removed', 'auth-required'],
   data() { return { name: this.team.name, dragIndex: null, uploadHover: false }; },
+  computed: {
+    actions() {
+      const { id, name, photos } = this.team;
+      return [
+        { path: `/teams/${id}/votes`, label: 'Remove votes', title: `Remove votes for ${name}?`, description: 'This permanently removes this team’s ratings. Other teams keep their ratings. Devices that rated only this team can vote again while voting is open.', kind: 'votes' },
+        { path: `/teams/${id}/photos`, label: 'Remove images', title: `Remove all images for ${name}?`, description: 'This removes all photos for this team. It does not change any votes.', kind: 'photos', disabled: !photos.length }
+      ];
+    }
+  },
   watch: { 'team.name'(name) { this.name = name; } },
   methods: {
     send(path, method, body) { this.$emit('change', { path, method, body }); },
@@ -28,7 +40,10 @@ export default {
 
 <template>
   <section class="panel team-manager">
-    <p class="eyebrow">TEAM {{ String(team.number).padStart(2, '0') }}</p>
+    <header class="admin-card-heading">
+      <p class="eyebrow">TEAM {{ String(team.number).padStart(2, '0') }}</p>
+      <AdminActions :label="`Actions for ${team.name}`" :actions="actions" :disabled="busy" @done="$emit('removed', $event.kind)" @auth-required="$emit('auth-required')" />
+    </header>
     <form class="inline-form" @submit.prevent="send(`/teams/${team.id}`, 'PATCH', { name })">
       <input v-model.trim="name" required maxlength="80" :aria-label="`Team ${team.number} name`">
       <UButton type="submit" variant="outline" :disabled="!name || name === team.name">Rename</UButton>

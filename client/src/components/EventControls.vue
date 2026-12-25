@@ -2,12 +2,17 @@
 import { useAuth } from '../auth.js';
 import { subscribe } from '../live.js';
 import CountdownTimer from './CountdownTimer.vue';
+import AdminActions from './AdminActions.vue';
 
 const localDate = deadline => deadline ? new Date(Date.parse(deadline) + 7 * 3600_000).toISOString().slice(0, 16) : '';
+const resetAction = {
+  path: '/votes', label: 'Remove all votes', title: 'Remove all votes?',
+  description: 'This permanently deletes every ballot and resets all team scores. Devices can vote again while voting is open.'
+};
 export default {
-  components: { CountdownTimer },
+  components: { CountdownTimer, AdminActions },
   emits: ['auth-required'],
-  data: () => ({ settings: null, title: '', deadline: '', share: null, stats: null, error: '', success: '', loading: false, saving: false, stop: null, connection: 'connecting' }),
+  data: () => ({ settings: null, title: '', deadline: '', share: null, stats: null, error: '', success: '', loading: false, saving: false, stop: null, connection: 'connecting', resetAction }),
   mounted() {
     this.load();
     this.stop = subscribe({
@@ -18,6 +23,11 @@ export default {
   beforeUnmount() { this.stop?.(); },
   methods: {
     handle(error) { this.error = error.message; if (error.status === 401) this.$emit('auth-required'); },
+    async refreshStats(message) {
+      this.error = ''; this.success = message;
+      try { this.stats = await useAuth().request('/stats'); }
+      catch (error) { this.handle(error); }
+    },
     setSettings(settings) { this.settings = settings; this.title = settings.title; this.deadline = localDate(settings.deadline); },
     async load() {
       this.loading = true; this.error = '';
@@ -73,7 +83,10 @@ export default {
         <div class="share-actions"><UButton :href="share.qrDataUrl" download="decoration-voting-qr.png" variant="outline">Download PNG</UButton><UButton to="/projector" target="_blank" rel="noopener" class="text-white">Open projector ↗</UButton></div>
       </section>
       <section v-if="stats" class="panel control-card stats-card">
-        <p class="eyebrow">{{ connection === 'live' ? 'LIVE STANDINGS' : 'STANDINGS · ' + (connection === 'polling' ? 'POLLING' : 'RECONNECTING') }}</p><h2>{{ stats.totalSubmissions }} {{ stats.totalSubmissions === 1 ? 'ballot' : 'ballots' }} submitted</h2>
+        <header class="admin-card-heading">
+          <div><p class="eyebrow">{{ connection === 'live' ? 'LIVE STANDINGS' : 'STANDINGS · ' + (connection === 'polling' ? 'POLLING' : 'RECONNECTING') }}</p><h2>{{ stats.totalSubmissions }} {{ stats.totalSubmissions === 1 ? 'ballot' : 'ballots' }} submitted</h2></div>
+          <AdminActions label="Standings actions" :actions="[resetAction]" @done="refreshStats('All votes removed.')" @auth-required="$emit('auth-required')" />
+        </header>
         <ol><li v-for="row in stats.leaderboard" :key="row.teamId"><span>{{ row.rank }}. {{ row.name }}</span><strong>{{ row.totalScore }}</strong></li></ol>
       </section>
     </div>

@@ -97,6 +97,16 @@ export function addPhotoRoutes(router, db, storage, changed = () => {}) {
     changed('settings');
     res.status(204).end();
   });
+  router.delete('/teams/:id/photos', async (req, res) => {
+    const teamId = id.parse(req.params.id);
+    const photos = await db.transaction(async tx => {
+      await lockTeam(tx, teamId);
+      return tx('photos').where({ team_id: teamId }).del().returning(['file_key', 'thumb_key']);
+    });
+    changed('settings');
+    await remove(photos.flatMap(photo => [photo.file_key, photo.thumb_key]));
+    res.status(204).end();
+  });
   router.patch('/teams/:id/photos/reorder', async (req, res) => {
     const teamId = id.parse(req.params.id);
     const { orderedPhotoIds } = order.parse(req.body);

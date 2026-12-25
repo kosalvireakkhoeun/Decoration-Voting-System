@@ -23,3 +23,7 @@ export function deviceToken() {
 }
 export const alreadyVoted = token => read(votedKey) === token;
 export const recordVote = token => write(votedKey, token);
+export function clearVote() {
+  try { localStorage.removeItem(votedKey); } catch { /* also clear cookie */ }
+  document.cookie = `${votedKey}=; Path=/; Max-Age=0; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+}
