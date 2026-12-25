@@ -1,0 +1,15 @@
+{
+  "name": "client",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build" },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.3",
+    "@iconify-json/lucide": "^1.2.0",
+    "pinia": "^3.0.4",
+    "tailwindcss": "^4.1.18",
+    "vue": "^3.5.26",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": { "@vitejs/plugin-vue": "^6.0.3", "vite": "^7.3.1" }
+}

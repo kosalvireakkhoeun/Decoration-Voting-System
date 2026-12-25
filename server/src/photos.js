@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, unlink } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import multer from 'multer';
+import sharp from 'sharp';
+import { z } from 'zod';
+import { HttpError } from './http.js';
+
+const mime = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 8, fields: 0 },
+  fileFilter(_req, file, cb) {
+    const valid = mime[extname(file.originalname).toLowerCase()] === file.mimetype;
+    cb(valid ? null : new HttpError(415, 'Use JPG, PNG, or WebP images.'), valid);
+  }
+}).array('photos', 8);
+const id = z.coerce.number().int().positive().max(2147483647);
+const name = z.object({ name: z.string().trim().min(1).max(80) });
+const order = z.object({ orderedPhotoIds: z.array(z.number().int().positive()).max(50) });
+const photoList = (db, teamId) => db('photos').where('team_id', teamId).orderBy(['sort_order', 'id']);
+const photoView = row => ({ id: row.id, url: `/uploads/${row.file_path}`, thumbnailUrl: `/uploads/${row.thumbnail_path}` });
+
+export async function teamList(db) {
+  const teams = await db('teams').orderBy('number');
+  const photos = await db('photos').orderBy(['sort_order', 'id']);
+  return teams.map(team => ({ ...team, photos: photos.filter(photo => photo.team_id === team.id).map(photoView) }));
+}
+
+export function addPhotoRoutes(router, db, config, changed = () => {}) {
+  const remove = async paths => {
+    for (const file of paths) {
+      try { await unlink(join(config.uploadDir, file)); }
+      catch (error) { if (error.code !== 'ENOENT') console.error('Could not remove upload:', file, error); }
+    }
+  };
+  const lockTeam = async (tx, teamId) => {
+    const team = await tx('teams').where({ id: teamId }).forUpdate().first();
+    if (!team) throw new HttpError(404, 'Team not found.');
+  };
+  router.get('/teams', async (_req, res) => res.json(await teamList(db)));
+  router.patch('/teams/:id', async (req, res) => {
+    const [team] = await db('teams').where({ id: id.parse(req.params.id) }).update(name.parse(req.body)).returning('*');
+    if (!team) throw new HttpError(404, 'Team not found.');
+    changed('settings', 'leaderboard');
+    res.json(team);
+  });
+  router.post('/teams/:id/photos', upload, async (req, res) => {
+    const teamId = id.parse(req.params.id);
+    if (!req.files.length) throw new HttpError(400, 'Choose at least one photo.');
+    await mkdir(config.uploadDir, { recursive: true });
+    const createdFiles = [];
+    let rows;
+    try {
+      for (const file of req.files) {
+        const key = randomUUID();
+        const pair = [`${key}.webp`, `${key}-thumb.webp`];
+        createdFiles.push(...pair);
+        const image = sharp(file.buffer, { limitInputPixels: 40_000_000 });
+        try {
+          const metadata = await image.metadata();
+          if (`image/${metadata.format}` !== file.mimetype) throw new Error('Image format mismatch');
+          const full = await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
+          await sharp(full).toFile(join(config.uploadDir, pair[0]));
+          await sharp(full).resize({ width: 360, height: 360, fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toFile(join(config.uploadDir, pair[1]));
+        } catch (error) {
+          if (error.code) throw error;
+          throw new HttpError(415, 'One photo could not be decoded. Choose a valid JPG, PNG or WebP under 40 megapixels.');
+        }
+      }
+      rows = await db.transaction(async tx => {
+        await lockTeam(tx, teamId);
+        const existing = await photoList(tx, teamId);
+        if (existing.length + req.files.length > 50) throw new HttpError(400, 'A team can have up to 50 photos.');
+        const next = (existing.at(-1)?.sort_order ?? -1) + 1;
+        return tx('photos').insert(req.files.map((_, i) => ({ team_id: teamId, file_path: createdFiles[2 * i], thumbnail_path: createdFiles[2 * i + 1], sort_order: next + i }))).returning('*');
+      });
+    } catch (error) { await remove(createdFiles); throw error; }
+    changed('settings');
+    res.status(201).json(rows.map(photoView));
+  });
+  router.delete('/photos/:id', async (req, res) => {
+    const photoId = id.parse(req.params.id);
+    const row = await db.transaction(async tx => {
+      const photo = await tx('photos').where({ id: photoId }).first();
+      if (!photo) throw new HttpError(404, 'Photo not found.');
+      await lockTeam(tx, photo.team_id);
+      const deleted = await tx('photos').where({ id: photoId }).del();
+      if (!deleted) throw new HttpError(404, 'Photo not found.');
+      return photo;
+    });
+    await remove([row.file_path, row.thumbnail_path]);
+    changed('settings');
+    res.status(204).end();
+  });
+  router.patch('/teams/:id/photos/reorder', async (req, res) => {
+    const teamId = id.parse(req.params.id);
+    const { orderedPhotoIds } = order.parse(req.body);
+    const photos = await db.transaction(async tx => {
+      await lockTeam(tx, teamId);
+      const existing = await photoList(tx, teamId);
+      const set = new Set(orderedPhotoIds);
+      if (existing.length !== orderedPhotoIds.length || set.size !== existing.length || existing.some(photo => !set.has(photo.id))) {
+        throw new HttpError(400, 'Include each current photo once. Refresh if the team changed.');
+      }
+      for (const [sortOrder, photoId] of orderedPhotoIds.entries()) await tx('photos').where({ id: photoId }).update({ sort_order: sortOrder });
+      return photoList(tx, teamId);
+    });
+    changed('settings');
+    res.json(photos.map(photoView));
+  });
+}
