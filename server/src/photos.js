@@ -1,15 +1,42 @@
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import multer from 'multer';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { HttpError } from './http.js';
 
 const mime = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+const heifExtension = /\.(heic|heif)$/i;
+const heifTypes = new Set(['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence', 'application/octet-stream']);
+const maxPixels = 40_000_000;
+let heifBusy = false;
+
+async function convertHeif(bytes) {
+  if (heifBusy) throw new HttpError(503, 'Another HEIC image is being processed. Please try again.', 'IMAGE_PROCESSING_BUSY');
+  heifBusy = true;
+  let worker, timer;
+  try {
+    const input = Uint8Array.from(bytes);
+    worker = new Worker(new URL('./heif-worker.js', import.meta.url), {
+      workerData: { bytes: input, maxPixels }, transferList: [input.buffer], execArgv: []
+    });
+    return await new Promise((resolve, reject) => {
+      worker.once('message', result => resolve(Buffer.from(result)));
+      worker.once('error', reject);
+      worker.once('exit', () => reject(new Error('HEIF decoder exited')));
+      timer = setTimeout(() => reject(new Error('HEIF decode timed out')), 20_000);
+    });
+  } finally {
+    clearTimeout(timer);
+    try { await worker?.terminate(); } finally { heifBusy = false; }
+  }
+}
+
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 8, fields: 0 },
   fileFilter(_req, file, cb) {
-    const valid = mime[extname(file.originalname).toLowerCase()] === file.mimetype;
-    cb(valid ? null : new HttpError(415, 'Use JPG, PNG, or WebP images.'), valid);
+    const valid = heifExtension.test(file.originalname) ? heifTypes.has(file.mimetype) : mime[extname(file.originalname).toLowerCase()] === file.mimetype;
+    cb(valid ? null : new HttpError(415, 'Use JPG, PNG, WebP, HEIC, or HEIF images.'), valid);
   }
 }).array('photos', 8);
 const id = z.coerce.number().int().positive().max(2147483647);
@@ -53,15 +80,19 @@ export function addPhotoRoutes(router, db, storage, changed = () => {}) {
       for (const file of req.files) {
         const key = `teams/${team.number}/${randomUUID()}`;
         const pair = [`${key}.webp`, `${key}_thumb.webp`];
-        const image = sharp(file.buffer, { limitInputPixels: 40_000_000 });
         let full, thumb;
         try {
-          const metadata = await image.metadata();
-          if (`image/${metadata.format}` !== file.mimetype) throw new Error('Image format mismatch');
-          full = await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
+          if (heifExtension.test(file.originalname)) full = await convertHeif(file.buffer);
+          else {
+            const image = sharp(file.buffer, { limitInputPixels: maxPixels });
+            const metadata = await image.metadata();
+            if (`image/${metadata.format}` !== file.mimetype) throw new Error('Image format mismatch');
+            full = await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
+          }
           thumb = await sharp(full).resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
-        } catch {
-          throw new HttpError(415, 'One photo could not be decoded. Choose a valid JPG, PNG or WebP under 40 megapixels.');
+        } catch (error) {
+          if (error instanceof HttpError) throw error;
+          throw new HttpError(415, 'One photo could not be decoded. Choose a valid JPG, PNG, WebP, HEIC, or HEIF up to 40 megapixels.');
         }
         attemptedKeys.push(...pair);
         try {
