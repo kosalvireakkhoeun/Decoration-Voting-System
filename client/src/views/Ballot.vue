@@ -87,7 +87,7 @@ export default {
         <div v-if="!open" class="notice" role="status"><strong>{{ event.state === 'not-started' ? 'Voting hasn’t started yet.' : 'Voting is closed.' }}</strong> You can still browse the decorations.</div>
         <section class="team-section" aria-label="Team entries">
           <header class="section-heading"><h2>Team entries</h2><span>{{ event.teams.length }} teams</span></header>
-          <div class="team-grid"><TeamBallot v-for="team in event.teams" :key="team.id" :team="team" :rating="selections[team.id] || 0" :disabled="!open || sending" @rate="select" @zoom="showZoom" /></div>
+          <div class="team-grid"><TeamBallot v-for="team in event.teams" :key="team.id" :team="team" :rating="selections[team.id] || 0" :disabled="!open || sending" :viewer-open="Boolean(zoom)" @rate="select" @zoom="showZoom" /></div>
         </section>
       </template>
       <footer class="site-footer"><span>December 25 · Day 1</span><RouterLink to="/admin">Admin sign in</RouterLink></footer>

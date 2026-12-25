@@ -66,7 +66,10 @@ button:disabled { cursor: not-allowed; }
 .gallery-arrow { display: grid; place-items: center; inset-block-start: 50%; translate: 0 -50%; width: 44px; height: 44px; font-size: 1.6rem; line-height: 1; }
 .gallery-prev { inset-inline-start: .65rem; }
 .gallery-next { inset-inline-end: .65rem; }
-.gallery-count { inset: auto auto .65rem 50%; translate: -50% 0; padding: .35rem .7rem; font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+.gallery-count { inset: auto auto .65rem 50%; translate: -50% 0; display: flex; align-items: center; font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+.gallery-count > span { padding: .35rem .7rem; }
+.gallery-play { width: 44px; height: 44px; border-radius: 50%; pointer-events: auto; }
+.gallery-play:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 @media (hover: hover) { .gallery-arrow:hover, .photo-open:hover .photo-zoom { background: #295642; } }
 @media (prefers-reduced-motion: no-preference) {
   .photo-open img { animation: gallery-reveal 180ms ease-out both; }

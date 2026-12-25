@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AdminActions: typeof import('./src/components/AdminActions.vue')['default']
     CountdownTimer: typeof import('./src/components/CountdownTimer.vue')['default']
     EventControls: typeof import('./src/components/EventControls.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
